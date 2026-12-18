@@ -1,18 +1,75 @@
 "use client";
 import { useState, useCallback } from "react";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { Mail, ArrowUpRight, BookOpen } from "lucide-react";
-import { Turnstile } from "@marsidev/react-turnstile";
+
+const Turnstile = dynamic(
+  () => import("@marsidev/react-turnstile").then((mod) => mod.Turnstile),
+  {
+    ssr: false,
+    loading: () => (
+      <div
+        aria-hidden="true"
+        className="h-[65px] w-[300px] rounded-md bg-white/[0.04] border border-white/10 animate-pulse"
+      />
+    ),
+  }
+);
+
+const POSTER_BLUR_DATA_URL =
+  "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjEwIj48ZGVmcz48bGluZWFyR3JhZGllbnQgaWQ9ImciIHgxPSIwIiB5MT0iMCIgeDI9IjEiIHkyPSIxIj48c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjMTIwOTJhIi8+PHN0b3Agb2Zmc2V0PSIxMDAlIiBzdG9wLWNvbG9yPSIjMDUwMjBkIi8+PC9saW5lYXJHcmFkaWVudD48L2RlZnM+PHJlY3Qgd2lkdGg9IjgiIGhlaWdodD0iMTAiIGZpbGw9InVybCgjZykiLz48L3N2Zz4=";
+
+function EditionPosterImage({ src, alt, sizes, priority = false })
+{
+  const [loaded, setLoaded] = useState(false);
+
+  return (
+    <>
+      {!loaded && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-br from-purple-950/50 via-[#0e0722] to-slate-950 animate-pulse"
+        />
+      )}
+      <Image
+        src={src}
+        alt={alt}
+        fill
+        sizes={sizes}
+        placeholder="blur"
+        blurDataURL={POSTER_BLUR_DATA_URL}
+        priority={priority}
+        {...(!priority ? { loading: "lazy", decoding: "async" } : {})}
+        onLoad={() => setLoaded(true)}
+        className={`object-cover transition-all duration-500 group-hover:scale-105 ${
+          loaded ? "opacity-100" : "opacity-0"
+        }`}
+      />
+    </>
+  );
+}
 
 const NEWSLETTER_EDITIONS = [
+  {
+    id: "oct-nov-2026",
+    title: "Oct–Nov Edition",
+    month: "Oct – Nov 2026",
+    badge: "Latest Release",
+    featuredPosterUrl: "/newsletter_oct_nov_featured.jpg",
+    featuredAspectRatio: "9/16",
+    posterUrl: "/newsletter_oct_nov.jpg",
+    readUrl: "https://drive.google.com/file/d/1rJPoBMoKyddSznGpE1a8P5Dhswx7KuTG/view",
+    isFeatured: true,
+  },
   {
     id: "august-2026",
     title: "August Edition",
     month: "August 2026",
-    badge: "Latest Release",
-    posterUrl: "https://res.cloudinary.com/vm6fmwen/image/upload/v1788198433/vantage2_post_ecafim.png", 
-    readUrl: "https://drive.google.com/file/d/1o3LJG4okRZk-hsoUunCYbwA3cRxm97DW/view?usp=sharing", 
-    isFeatured: true,
+    badge: "Previous Edition",
+    posterUrl: "https://res.cloudinary.com/vm6fmwen/image/upload/f_auto,q_auto,w_900/v1788198433/vantage2_post_ecafim.png",
+    readUrl: "https://drive.google.com/file/d/1o3LJG4okRZk-hsoUunCYbwA3cRxm97DW/view?usp=sharing",
+    isFeatured: false,
   },
   {
     id: "july-2026",
@@ -25,56 +82,64 @@ const NEWSLETTER_EDITIONS = [
   },
 ];
 
-export default function NewsletterComingSoonPage() {
+export default function NewsletterComingSoonPage()
+{
   const [email, setEmail] = useState("");
   const [honeypot, setHoneypot] = useState("");
   const [status, setStatus] = useState("idle");
   const [message, setMessage] = useState("");
   const [turnstileToken, setTurnstileToken] = useState("");
 
-  const isValidEmail = useCallback((value) => {
+  const isValidEmail = useCallback((value) =>
+  {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
   }, []);
 
   const handleSubmit = useCallback(
-    async (e) => {
+    async (e) =>
+    {
       e.preventDefault();
 
-      if (honeypot) { 
-        setStatus("success"); 
-        setMessage("You're on the list!"); 
-        return; 
+      if (honeypot)
+      {
+        setStatus("success");
+        setMessage("You're on the list!");
+        return;
       }
 
-      if (!isValidEmail(email)) { 
-        setStatus("error"); 
-        setMessage("Please enter a valid email address."); 
-        return; 
-      }
-
-      if (!turnstileToken) {
+      if (!isValidEmail(email))
+      {
         setStatus("error");
-        setMessage("Bot check pending. Please complete the verification."); 
-        return; 
+        setMessage("Please enter a valid email address.");
+        return;
+      }
+
+      if (!turnstileToken)
+      {
+        setStatus("error");
+        setMessage("Bot check pending. Please complete the verification.");
+        return;
       }
 
       setStatus("loading");
       setMessage("");
 
-      try {
-        const res = await fetch('/api/newsletter', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+      try
+      {
+        const res = await fetch("/api/newsletter", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             email: email.trim().toLowerCase(),
-            token: turnstileToken
+            token: turnstileToken,
           }),
         });
 
         const data = await res.json();
 
-        if (!res.ok) {
-          setTurnstileToken("");//this shit was cuasing the bot verification issue
+        if (!res.ok)
+        {
+          setTurnstileToken("");
           setStatus("error");
           setMessage(data.error || "Something went wrong. Please try again.");
           return;
@@ -84,7 +149,9 @@ export default function NewsletterComingSoonPage() {
         setMessage(data.message || "You're on the list!");
         setEmail("");
         setTurnstileToken("");
-      } catch (err) {
+      }
+      catch (err)
+      {
         console.error("Newsletter submission error:", err);
         setTurnstileToken("");
         setStatus("error");
@@ -109,29 +176,32 @@ export default function NewsletterComingSoonPage() {
             Catch up on our monthly highlights and subscribe to have every edition delivered directly to your inbox.
           </p>
 
-          {/* Email Subscription Form Card */}
-          <div style={{
-            width: "100%",
-            maxWidth: "36rem",
-            marginLeft: "auto",
-            marginRight: "auto",
-            borderRadius: "1rem",
-            border: "1px solid rgba(168,85,247,0.25)",
-            padding: "0.375rem",
-            background: "rgba(10,5,26,0.75)",
-            backdropFilter: "blur(12px)",
-            position: "relative",
-          }}>
-            <div style={{
-              position: "absolute",
-              inset: "-4px",
+          <div
+            style={{
+              width: "100%",
+              maxWidth: "36rem",
+              marginLeft: "auto",
+              marginRight: "auto",
               borderRadius: "1rem",
-              background: "linear-gradient(to right, rgba(45,15,247,0.2), rgba(161,15,242,0.2), rgba(242,0,89,0.2))",
-              filter: "blur(16px)",
-              opacity: 0.45,
-              pointerEvents: "none",
-              zIndex: -1,
-            }} />
+              border: "1px solid rgba(168,85,247,0.25)",
+              padding: "0.375rem",
+              background: "rgba(10,5,26,0.75)",
+              backdropFilter: "blur(12px)",
+              position: "relative",
+            }}
+          >
+            <div
+              style={{
+                position: "absolute",
+                inset: "-4px",
+                borderRadius: "1rem",
+                background: "linear-gradient(to right, rgba(45,15,247,0.2), rgba(161,15,242,0.2), rgba(242,0,89,0.2))",
+                filter: "blur(16px)",
+                opacity: 0.45,
+                pointerEvents: "none",
+                zIndex: -1,
+              }}
+            />
 
             <form onSubmit={handleSubmit} noValidate>
               <div style={{ display: "flex", gap: "0.5rem", alignItems: "stretch" }}>
@@ -161,7 +231,7 @@ export default function NewsletterComingSoonPage() {
                     }}
                   />
                 </div>
-                
+
                 <button
                   type="submit"
                   disabled={status === "loading"}
@@ -179,14 +249,21 @@ export default function NewsletterComingSoonPage() {
                     transition: "transform 0.15s, box-shadow 0.15s",
                     boxShadow: "0 0 12px rgba(186,230,253,0.2)",
                   }}
-                  onMouseEnter={(e) => { e.currentTarget.style.transform = "scale(1.02)"; e.currentTarget.style.boxShadow = "0 0 20px rgba(186,230,253,0.45)"; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.transform = "scale(1)"; e.currentTarget.style.boxShadow = "0 0 12px rgba(186,230,253,0.2)"; }}
+                  onMouseEnter={(e) =>
+                  {
+                    e.currentTarget.style.transform = "scale(1.02)";
+                    e.currentTarget.style.boxShadow = "0 0 20px rgba(186,230,253,0.45)";
+                  }}
+                  onMouseLeave={(e) =>
+                  {
+                    e.currentTarget.style.transform = "scale(1)";
+                    e.currentTarget.style.boxShadow = "0 0 12px rgba(186,230,253,0.2)";
+                  }}
                 >
                   {status === "loading" ? "Subscribing…" : "Subscribe"}
                 </button>
               </div>
 
-              {/* Turnstile Bot Protection */}
               <div style={{ display: "flex", justifyContent: "center", marginTop: "0.75rem" }}>
                 <Turnstile
                   siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || ""}
@@ -195,7 +272,6 @@ export default function NewsletterComingSoonPage() {
                 />
               </div>
 
-              {/* Honeypot */}
               <div className="hidden" aria-hidden="true" style={{ display: "none" }}>
                 <label htmlFor="company">Company</label>
                 <input id="company" name="company" type="text" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} />
@@ -222,7 +298,6 @@ export default function NewsletterComingSoonPage() {
             No spam. Unsubscribe any time.
           </p>
 
-          {/* 1. HERO FEATURED EDITION (AUGUST) */}
           <div style={{ marginTop: "4.5rem" }}>
             <h2 className="text-2xl sm:text-3xl font-bold mb-8 text-slate-300 drop-shadow-[0_0_12px_rgba(56,189,248,0.15)]">
               Featured Edition
@@ -234,98 +309,124 @@ export default function NewsletterComingSoonPage() {
               rel="noopener noreferrer"
               className="group"
               style={{
-                display: "inline-block",
+                display: "inline-flex",
+                flexDirection: "column",
                 width: "100%",
-                maxWidth: "400px",
+                maxWidth: featuredEdition.featuredPosterUrl ? "360px" : "400px",
                 borderRadius: "1.5rem",
                 overflow: "hidden",
                 boxShadow: "0 25px 50px rgba(0,0,0,0.7)",
                 border: "1px solid rgba(255,255,255,0.15)",
-                background: "#000",
+                background: "rgba(10,5,26,0.85)",
                 position: "relative",
                 transition: "transform 0.4s, box-shadow 0.4s, border-color 0.4s",
               }}
-              onMouseEnter={(e) => { 
-                e.currentTarget.style.transform = "scale(1.03)"; 
-                e.currentTarget.style.boxShadow = "0 30px 70px rgba(168,85,247,0.25)"; 
+              onMouseEnter={(e) =>
+              {
+                e.currentTarget.style.transform = "scale(1.03)";
+                e.currentTarget.style.boxShadow = "0 30px 70px rgba(168,85,247,0.25)";
                 e.currentTarget.style.borderColor = "rgba(168,85,247,0.5)";
               }}
-              onMouseLeave={(e) => { 
-                e.currentTarget.style.transform = "scale(1)"; 
-                e.currentTarget.style.boxShadow = "0 25px 50px rgba(0,0,0,0.7)"; 
+              onMouseLeave={(e) =>
+              {
+                e.currentTarget.style.transform = "scale(1)";
+                e.currentTarget.style.boxShadow = "0 25px 50px rgba(0,0,0,0.7)";
                 e.currentTarget.style.borderColor = "rgba(255,255,255,0.15)";
               }}
             >
-              <div style={{ position: "relative", width: "100%", aspectRatio: "1730/2160", overflow: "hidden" }}>
-                <Image
-                  src={featuredEdition.posterUrl}
+              <div style={{ position: "relative", width: "100%", aspectRatio: featuredEdition.featuredAspectRatio || "1730/2160", overflow: "hidden", background: "#000" }}>
+                <EditionPosterImage
+                  src={featuredEdition.featuredPosterUrl || featuredEdition.posterUrl}
                   alt={`Preview of the ${featuredEdition.title}`}
-                  fill
-                  sizes="400px"
-                  className="object-cover transition-transform duration-500 group-hover:scale-105"
+                  sizes={featuredEdition.featuredPosterUrl ? "(max-width: 640px) 92vw, 360px" : "(max-width: 640px) 92vw, 400px"}
                   priority
                 />
               </div>
 
-              <div style={{
-                position: "absolute",
-                inset: 0,
-                background: "linear-gradient(to top, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.4) 45%, transparent 100%)",
-                pointerEvents: "none",
-                zIndex: 10,
-              }} />
+              {!featuredEdition.featuredPosterUrl && (
+                <div
+                  style={{
+                    position: "absolute",
+                    inset: 0,
+                    background: "linear-gradient(to top, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.4) 45%, transparent 100%)",
+                    pointerEvents: "none",
+                    zIndex: 10,
+                  }}
+                />
+              )}
 
-              <div style={{
-                position: "absolute",
-                bottom: 0,
-                left: 0,
-                right: 0,
-                padding: "1.5rem",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "flex-end",
-                zIndex: 20,
-                pointerEvents: "none",
-              }}>
+              <div
+                style={{
+                  ...(featuredEdition.featuredPosterUrl
+                    ? {
+                        position: "relative",
+                        borderTop: "1px solid rgba(255,255,255,0.1)",
+                      }
+                    : {
+                        position: "absolute",
+                        bottom: 0,
+                        left: 0,
+                        right: 0,
+                        zIndex: 20,
+                        pointerEvents: "none",
+                      }),
+                  padding: "1.25rem 1.5rem",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: "1rem",
+                }}
+              >
                 <div style={{ textAlign: "left" }}>
-                  <span style={{ 
-                    display: "inline-block",
-                    padding: "0.2rem 0.5rem",
-                    borderRadius: "0.375rem",
-                    background: "rgba(192,132,252,0.15)",
-                    border: "1px solid rgba(192,132,252,0.35)",
-                    fontSize: "0.65rem", 
-                    color: "#c084fc", 
-                    textTransform: "uppercase", 
-                    letterSpacing: "0.1em", 
-                    fontWeight: "700", 
-                    marginBottom: "0.5rem" 
-                  }}>
+                  <span
+                    style={{
+                      display: "inline-block",
+                      padding: "0.2rem 0.5rem",
+                      borderRadius: "0.375rem",
+                      background: "rgba(192,132,252,0.15)",
+                      border: "1px solid rgba(192,132,252,0.35)",
+                      fontSize: "0.65rem",
+                      color: "#c084fc",
+                      textTransform: "uppercase",
+                      letterSpacing: "0.1em",
+                      fontWeight: "700",
+                      marginBottom: "0.4rem",
+                    }}
+                  >
                     {featuredEdition.badge}
                   </span>
                   <h3 style={{ fontSize: "1.25rem", fontWeight: "800", color: "white" }}>{featuredEdition.title}</h3>
                 </div>
-                
-                <span style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "0.35rem",
-                  padding: "0.5rem 1rem",
-                  borderRadius: "0.75rem",
-                  background: "white",
-                  color: "black",
-                  fontWeight: "700",
-                  fontSize: "0.8rem",
-                  flexShrink: 0,
-                }}>
+
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.35rem",
+                    padding: "0.5rem 1rem",
+                    borderRadius: "0.75rem",
+                    background: "white",
+                    color: "black",
+                    fontWeight: "700",
+                    fontSize: "0.8rem",
+                    flexShrink: 0,
+                  }}
+                >
                   Read <ArrowUpRight style={{ width: "0.95rem", height: "0.95rem" }} />
                 </span>
               </div>
             </a>
           </div>
 
-          {/* 2. ALL RELEASES / ARCHIVE (AUGUST & JULY) */}
-          <div style={{ marginTop: "6rem", borderTop: "1px solid rgba(255,255,255,0.08)", paddingTop: "4rem" }}>
+          <div
+            style={{
+              marginTop: "6rem",
+              borderTop: "1px solid rgba(255,255,255,0.08)",
+              paddingTop: "4rem",
+              contentVisibility: "auto",
+              containIntrinsicSize: "auto 520px",
+            }}
+          >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "0.5rem", marginBottom: "2rem" }}>
               <BookOpen style={{ width: "1.25rem", height: "1.25rem", color: "#38bdf8" }} />
               <h2 className="text-xl sm:text-2xl font-bold text-slate-300 drop-shadow-[0_0_12px_rgba(56,189,248,0.15)]">
@@ -333,14 +434,16 @@ export default function NewsletterComingSoonPage() {
               </h2>
             </div>
 
-            <div style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-              gap: "2rem",
-              maxWidth: "52rem",
-              marginLeft: "auto",
-              marginRight: "auto",
-            }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+                gap: "2rem",
+                maxWidth: "64rem",
+                marginLeft: "auto",
+                marginRight: "auto",
+              }}
+            >
               {NEWSLETTER_EDITIONS.map((edition) => (
                 <a
                   key={edition.id}
@@ -359,24 +462,24 @@ export default function NewsletterComingSoonPage() {
                     transition: "transform 0.3s, border-color 0.3s, box-shadow 0.3s",
                     textAlign: "left",
                   }}
-                  onMouseEnter={(e) => { 
-                    e.currentTarget.style.transform = "translateY(-4px)"; 
+                  onMouseEnter={(e) =>
+                  {
+                    e.currentTarget.style.transform = "translateY(-4px)";
                     e.currentTarget.style.borderColor = "rgba(56,189,248,0.4)";
                     e.currentTarget.style.boxShadow = "0 20px 45px rgba(56,189,248,0.15)";
                   }}
-                  onMouseLeave={(e) => { 
-                    e.currentTarget.style.transform = "translateY(0)"; 
+                  onMouseLeave={(e) =>
+                  {
+                    e.currentTarget.style.transform = "translateY(0)";
                     e.currentTarget.style.borderColor = "rgba(255,255,255,0.1)";
                     e.currentTarget.style.boxShadow = "0 15px 35px rgba(0,0,0,0.5)";
                   }}
                 >
                   <div style={{ position: "relative", width: "100%", aspectRatio: "1730/2160", overflow: "hidden", background: "#000" }}>
-                    <Image
+                    <EditionPosterImage
                       src={edition.posterUrl}
                       alt={edition.title}
-                      fill
-                      sizes="(max-width: 768px) 100vw, 380px"
-                      className="object-cover transition-transform duration-500 group-hover:scale-105"
+                      sizes="(max-width: 768px) 92vw, 320px"
                     />
                   </div>
 
@@ -390,18 +493,20 @@ export default function NewsletterComingSoonPage() {
                       </h4>
                     </div>
 
-                    <span style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "0.25rem",
-                      padding: "0.35rem 0.75rem",
-                      borderRadius: "0.625rem",
-                      background: "rgba(255,255,255,0.08)",
-                      border: "1px solid rgba(255,255,255,0.15)",
-                      color: "white",
-                      fontWeight: "600",
-                      fontSize: "0.75rem",
-                    }}>
+                    <span
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "0.25rem",
+                        padding: "0.35rem 0.75rem",
+                        borderRadius: "0.625rem",
+                        background: "rgba(255,255,255,0.08)",
+                        border: "1px solid rgba(255,255,255,0.15)",
+                        color: "white",
+                        fontWeight: "600",
+                        fontSize: "0.75rem",
+                      }}
+                    >
                       View <ArrowUpRight style={{ width: "0.8rem", height: "0.8rem" }} />
                     </span>
                   </div>
