@@ -1,43 +1,84 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import {
+  getAuthenticatedUser,
+  getServiceSupabase,
+  requireAdmin,
+} from '@/lib/supabase/serverAuth';
 
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-);
-
-export async function GET(req: Request) {
-  try {
+export async function GET(req: Request)
+{
+  try
+  {
     const { searchParams } = new URL(req.url);
     const emailParam = searchParams.get('email')?.toLowerCase().trim();
 
-    if (emailParam) {
+    if (emailParam)
+    {
+      const auth = await getAuthenticatedUser(req);
+      if (!auth)
+      {
+        return NextResponse.json(
+          { error: 'Authentication required.' },
+          { status: 401 }
+        );
+      }
+
+      const callerEmail = auth.user.email!.toLowerCase().trim();
+      const supabase = getServiceSupabase();
+
+      // Only admins may inspect another user's email; regular users can only check their own
+      if (emailParam !== callerEmail)
+      {
+        const adminCheck = await requireAdmin(req);
+        if (!adminCheck.ctx)
+        {
+          return NextResponse.json(
+            { error: 'Forbidden: You can only check your own application.' },
+            { status: 403 }
+          );
+        }
+      }
+
       const { data: existingApp, error } = await supabase
         .from('build_applications')
-        .select('*')
+        .select('application_id, full_name, role, preference_1, preference_2')
         .ilike('personal_email', emailParam)
         .order('created_at', { ascending: false })
         .limit(1)
         .maybeSingle();
 
-      if (error) {
+      if (error)
+      {
         return NextResponse.json({ error: error.message }, { status: 500 });
       }
 
       return NextResponse.json({ existingApplication: existingApp || null });
     }
 
-    const { data, error } = await supabase
+    // Full list dump requires verified admin credentials
+    const adminCheck = await requireAdmin(req);
+    if (!adminCheck.ctx)
+    {
+      return NextResponse.json(
+        { error: adminCheck.error || 'Unauthorized' },
+        { status: adminCheck.status }
+      );
+    }
+
+    const { data, error } = await adminCheck.ctx.adminClient
       .from('build_applications')
       .select('*')
       .order('created_at', { ascending: false });
 
-    if (error) {
+    if (error)
+    {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
     return NextResponse.json({ data: data || [] });
-  } catch (error: any) {
+  }
+  catch (error: any)
+  {
     return NextResponse.json(
       { error: error.message || 'Failed to fetch applications' },
       { status: 500 }
@@ -45,15 +86,28 @@ export async function GET(req: Request) {
   }
 }
 
-export async function POST(req: Request) {
-  try {
+export async function POST(req: Request)
+{
+  try
+  {
+    const auth = await getAuthenticatedUser(req);
+    if (!auth)
+    {
+      return NextResponse.json(
+        { error: 'You must be signed in with your Google account to submit this form.' },
+        { status: 401 }
+      );
+    }
+
+    const cleanEmail = auth.user.email!.toLowerCase().trim();
+    const supabase = getServiceSupabase();
+
     const body = await req.json();
     const {
       fullName,
       registrationNumber,
       outlookEmail,
       phoneNumber,
-      userEmail,
       role,
       projectPreference1,
       projectPreference2,
@@ -62,15 +116,7 @@ export async function POST(req: Request) {
       projectReason
     } = body;
 
-    const cleanEmail = (userEmail || '').toLowerCase().trim();
-    if (!cleanEmail) {
-      return NextResponse.json(
-        { error: 'You must be signed in with your Google account to submit this form.' },
-        { status: 401 }
-      );
-    }
-
-    // 0. Prevent multiple submissions from the same Gmail account
+    // 0. Prevent multiple submissions from the same verified Google account
     const { data: existingSubmission, error: checkError } = await supabase
       .from('build_applications')
       .select('application_id, full_name, role, preference_1, preference_2')
@@ -78,11 +124,13 @@ export async function POST(req: Request) {
       .limit(1)
       .maybeSingle();
 
-    if (checkError) {
+    if (checkError)
+    {
       console.error('Supabase duplicate check error:', checkError);
     }
 
-    if (existingSubmission) {
+    if (existingSubmission)
+    {
       return NextResponse.json(
         {
           error: 'You have already submitted an application using this Google account.',
@@ -94,23 +142,28 @@ export async function POST(req: Request) {
     }
 
     // Validation
-    if (!fullName?.trim() || !registrationNumber?.trim() || !outlookEmail?.trim() || !phoneNumber?.trim()) {
+    if (!fullName?.trim() || !registrationNumber?.trim() || !outlookEmail?.trim() || !phoneNumber?.trim())
+    {
       return NextResponse.json({ error: 'Please provide all required personal details.' }, { status: 400 });
     }
 
-    if (!role?.trim()) {
+    if (!role?.trim())
+    {
       return NextResponse.json({ error: 'Please select your role.' }, { status: 400 });
     }
 
-    if (!projectPreference1 || !projectPreference2) {
+    if (!projectPreference1 || !projectPreference2)
+    {
       return NextResponse.json({ error: 'Please select both project preferences.' }, { status: 400 });
     }
 
-    if (projectPreference1 === projectPreference2) {
+    if (projectPreference1 === projectPreference2)
+    {
       return NextResponse.json({ error: 'Project Preference 1 and 2 cannot be identical.' }, { status: 400 });
     }
 
-    if (!techStack?.trim() || !githubLink?.trim() || !projectReason?.trim()) {
+    if (!techStack?.trim() || !githubLink?.trim() || !projectReason?.trim())
+    {
       return NextResponse.json({ error: 'Please fill in your tech stack, GitHub link, and project motivation.' }, { status: 400 });
     }
 
@@ -136,7 +189,8 @@ export async function POST(req: Request) {
       created_at: new Date().toISOString()
     });
 
-    if (insertError) {
+    if (insertError)
+    {
       console.error('Supabase build_applications insert error:', insertError);
       return NextResponse.json(
         { error: 'Database submission failed: ' + insertError.message },
@@ -144,15 +198,17 @@ export async function POST(req: Request) {
       );
     }
 
-    // 2. Update directory profile phone / outlook / name if missing
-    try {
+    // 2. Sync only the verified caller's own directory record (never match by unverified regNo alone)
+    try
+    {
       const { data: existingUser } = await supabase
         .from('randomize_directory')
         .select('randomize_id')
-        .or(`email.ilike.${cleanEmail},outlook_email.ilike.${cleanOutlook},registration_number.eq.${cleanRegNo}`)
+        .ilike('email', cleanEmail)
         .maybeSingle();
 
-      if (existingUser?.randomize_id) {
+      if (existingUser?.randomize_id)
+      {
         await supabase
           .from('randomize_directory')
           .update({
@@ -163,7 +219,9 @@ export async function POST(req: Request) {
           })
           .eq('randomize_id', existingUser.randomize_id);
       }
-    } catch (dirErr) {
+    }
+    catch (dirErr)
+    {
       console.warn('Directory sync note:', dirErr);
     }
 
@@ -173,7 +231,9 @@ export async function POST(req: Request) {
       fullName: fullName.trim(),
       message: 'Your Build with Us application has been recorded successfully.'
     });
-  } catch (error: any) {
+  }
+  catch (error: any)
+  {
     console.error('Build submission error:', error);
     return NextResponse.json(
       { error: error.message || 'An unexpected error occurred while submitting. Please try again.' },
