@@ -136,20 +136,28 @@ export default function AdminGallery() {
     showToast(current ? 'Photo hidden from gallery' : 'Photo now visible in gallery');
   }
 
-  async function handleDelete(id: string, publicId: string) {
+  async function handleDelete(id: string, publicId: string)
+  {
     setDeleting(id);
-    try {
+    try
+    {
+      const { data: { session } } = await supabase.auth.getSession();
       const res = await fetch('/api/cloudinary/delete', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(session?.access_token ? { Authorization: `Bearer ${session.access_token}` } : {}),
+        },
         body: JSON.stringify({ publicId }),
       });
-      if (!res.ok) {
+      if (!res.ok)
+      {
         console.error('Cloudinary delete failed:', await res.text());
       }
 
       const { error } = await supabase.from('gallery').delete().eq('id', id);
-      if (error) {
+      if (error)
+      {
         console.error('Supabase delete error:', error);
         showToast(`Failed to delete: ${error.message}`);
         return;
@@ -157,7 +165,9 @@ export default function AdminGallery() {
 
       setImages(prev => prev.filter(img => img.id !== id));
       showToast('Photo deleted');
-    } finally {
+    }
+    finally
+    {
       setDeleting(null);
     }
   }

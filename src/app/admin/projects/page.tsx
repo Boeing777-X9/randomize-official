@@ -109,17 +109,29 @@ export default function ProjectsFormAdminDashboard() {
         .select('*')
         .order('created_at', { ascending: false });
 
-      if (!directError && directData && directData.length > 0) {
+      if (!directError && directData && directData.length > 0)
+      {
         appsData = directData;
-      } else {
-        // 2. Fallback to server API route (uses service role key if configured)
-        const res = await fetch('/api/build/submit');
-        if (res.ok) {
+      }
+      else
+      {
+        // 2. Fallback to server API route (requires verified admin bearer token)
+        const { data: { session } } = await supabase.auth.getSession();
+        const res = await fetch('/api/build/submit', {
+          headers: session?.access_token
+            ? { Authorization: `Bearer ${session.access_token}` }
+            : {}
+        });
+        if (res.ok)
+        {
           const json = await res.json();
-          if (Array.isArray(json.data)) {
+          if (Array.isArray(json.data))
+          {
             appsData = json.data;
           }
-        } else if (directError) {
+        }
+        else if (directError)
+        {
           throw directError;
         }
       }

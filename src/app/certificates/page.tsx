@@ -123,35 +123,23 @@ export default function CertificatePortal() {
         const fileName = `${participant.registration_number || participant.full_name.replace(/\s+/g, '_')}_ML_Workshop_Certificate.pdf`;
         pdf.save(fileName);
 
-        // 6. Save backup copy to Supabase Storage in background
-        try {
+        // 6. Save backup copy via verified server endpoint
+        try
+        {
           const pdfBlob = pdf.output('blob');
-          const storagePath = `ml-workshop-2026/${fileName}`; // Updated storage bucket path
+          const claimForm = new FormData();
+          claimForm.append('file', pdfBlob, fileName);
+          claimForm.append('regNo', regNumber.trim());
+          claimForm.append('email', emailInput.trim());
 
-          const { error: uploadError } = await supabase.storage
-            .from('certificates')
-            .upload(storagePath, pdfBlob, {
-              contentType: 'application/pdf',
-              upsert: true,
-            });
-
-          if (!uploadError) {
-            const { data: publicUrlData } = supabase.storage
-              .from('certificates')
-              .getPublicUrl(storagePath);
-
-            if (publicUrlData?.publicUrl) {
-              await supabase
-                .from('event_registrations')
-                .update({
-                  certificate_url: publicUrlData.publicUrl,
-                  certificate_issued_at: new Date().toISOString(),
-                })
-                .eq('id', participant.id);
-            }
-          }
-        } catch (uploadErr) {
-          console.warn('Supabase storage backup sync skipped:', uploadErr);
+          await fetch('/api/certificates/claim', {
+            method: 'POST',
+            body: claimForm,
+          });
+        }
+        catch (uploadErr)
+        {
+          console.warn('Certificate backup sync skipped:', uploadErr);
         }
 
         setDownloading(false);

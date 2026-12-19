@@ -101,29 +101,59 @@ export default function AdminMembershipsPage() {
     verifyAdmin();
   }, []);
 
-  const fetchApplications = useCallback(async (isSilent = false) => {
-    if (!adminEmail) return;
-    if (!isSilent) setLoading(true);
+  const fetchApplications = useCallback(async (isSilent = false) =>
+  {
+    if (!adminEmail)
+    {
+      return;
+    }
+    if (!isSilent)
+    {
+      setLoading(true);
+    }
 
-    try {
-      const { data, error } = await supabase.rpc('get_admin_membership_applications', {
-        p_admin_email: adminEmail
-      });
-
-      if (!error && data) {
-        setApps(data as MembershipApp[]);
-      } else if (error) {
-        showToast(`Fetch error: ${error.message}`);
+    try
+    {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token)
+      {
+        showToast('Authentication session expired. Please sign in again.');
+        return;
       }
-    } catch (err: any) {
+
+      const res = await fetch('/api/admin/memberships', {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      const json = await res.json();
+
+      if (res.ok && Array.isArray(json.data))
+      {
+        setApps(json.data as MembershipApp[]);
+      }
+      else
+      {
+        showToast(`Fetch error: ${json.error || 'Unauthorized'}`);
+      }
+    }
+    catch (err: any)
+    {
       showToast(`Error: ${err.message}`);
-    } finally {
-      if (!isSilent) setLoading(false);
+    }
+    finally
+    {
+      if (!isSilent)
+      {
+        setLoading(false);
+      }
     }
   }, [adminEmail]);
 
-  useEffect(() => {
-    if (!isAuthorizedAdmin || !adminEmail) return;
+  useEffect(() =>
+  {
+    if (!isAuthorizedAdmin || !adminEmail)
+    {
+      return;
+    }
     fetchApplications(false);
 
     const channel = supabase
@@ -135,59 +165,101 @@ export default function AdminMembershipsPage() {
       )
       .subscribe();
 
-    return () => {
+    return () =>
+    {
       supabase.removeChannel(channel);
     };
   }, [isAuthorizedAdmin, adminEmail, fetchApplications]);
 
-  const handleApprove = async (app: MembershipApp) => {
-    if (!adminEmail) return;
+  const handleApprove = async (app: MembershipApp) =>
+  {
+    if (!adminEmail)
+    {
+      return;
+    }
     setProcessingId(app.id);
 
-    try {
-      const { data, error } = await supabase.rpc('approve_membership_application', {
-        p_application_id: app.id,
-        p_admin_email: adminEmail
-      });
-
-      if (error) throw error;
-
-      if (data?.success) {
-        showToast(`Approved ${app.full_name} (${app.randomize_id})`);
-        setApps(prev => prev.map(item => item.id === app.id ? { ...item, status: 'verified' } : item));
+    try
+    {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token)
+      {
+        throw new Error('Session expired.');
       }
-    } catch (err: any) {
+
+      const res = await fetch('/api/admin/memberships', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ action: 'approve', applicationId: app.id }),
+      });
+      const json = await res.json();
+      if (!res.ok)
+      {
+        throw new Error(json.error || 'Failed to approve application.');
+      }
+
+      showToast(`Approved ${app.full_name} (${app.randomize_id})`);
+      setApps(prev => prev.map(item => item.id === app.id ? { ...item, status: 'verified' } : item));
+    }
+    catch (err: any)
+    {
       showToast(`Error: ${err.message}`);
-    } finally {
+    }
+    finally
+    {
       setProcessingId(null);
     }
   };
 
-  // Rejection logic verified directly through Supabase RPC
-  const handleReject = async (app: MembershipApp) => {
-    if (!adminEmail) return;
+  // Rejection logic verified directly through authenticated admin API
+  const handleReject = async (app: MembershipApp) =>
+  {
+    if (!adminEmail)
+    {
+      return;
+    }
 
-    if (!confirm(`WARNING: Please confirm again. Do you really want to reject ${app.full_name}?`)) {
+    if (!confirm(`WARNING: Please confirm again. Do you really want to reject ${app.full_name}?`))
+    {
       return;
     }
 
     setProcessingId(app.id);
 
-    try {
-      const { data, error } = await supabase.rpc('reject_membership_application', {
-        p_application_id: app.id,
-        p_admin_email: adminEmail
-      });
-
-      if (error) throw error;
-
-      if (data?.success) {
-        showToast(`Rejected application for ${app.full_name}`);
-        setApps(prev => prev.map(item => item.id === app.id ? { ...item, status: 'rejected' } : item));
+    try
+    {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token)
+      {
+        throw new Error('Session expired.');
       }
-    } catch (err: any) {
+
+      const res = await fetch('/api/admin/memberships', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ action: 'reject', applicationId: app.id }),
+      });
+      const json = await res.json();
+      if (!res.ok)
+      {
+        throw new Error(json.error || 'Unauthorized: Only authorized leads can reject applications.');
+      }
+
+      showToast(`Rejected application for ${app.full_name}`);
+      setApps(prev => prev.map(item => item.id === app.id ? { ...item, status: 'rejected' } : item));
+    }
+    catch (err: any)
+    {
       showToast(err.message || 'Unauthorized: Only authorized leads can reject applications.');
-    } finally {
+    }
+    finally
+    {
       setProcessingId(null);
     }
   };

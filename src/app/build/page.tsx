@@ -119,18 +119,32 @@ export default function BuildWithUsPage() {
             .limit(1)
             .maybeSingle();
 
-          if (directExisting) {
+          if (directExisting)
+          {
             existingApp = directExisting;
-          } else {
-            try {
-              const checkRes = await fetch(`/api/build/submit?email=${encodeURIComponent(cleanEmail)}`);
-              if (checkRes.ok) {
-                const checkJson = await checkRes.json();
-                if (checkJson.existingApplication) {
-                  existingApp = checkJson.existingApplication;
+          }
+          else
+          {
+            try
+            {
+              const { data: { session } } = await supabase.auth.getSession();
+              if (session?.access_token)
+              {
+                const checkRes = await fetch(`/api/build/submit?email=${encodeURIComponent(cleanEmail)}`, {
+                  headers: { Authorization: `Bearer ${session.access_token}` }
+                });
+                if (checkRes.ok)
+                {
+                  const checkJson = await checkRes.json();
+                  if (checkJson.existingApplication)
+                  {
+                    existingApp = checkJson.existingApplication;
+                  }
                 }
               }
-            } catch {
+            }
+            catch
+            {
               // Ignore fallback error
             }
           }
@@ -344,10 +358,20 @@ export default function BuildWithUsPage() {
 
     setSubmitting(true);
 
-    try {
+    try
+    {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token)
+      {
+        throw new Error('Your login session expired. Please sign in again.');
+      }
+
       const res = await fetch('/api/build/submit', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`
+        },
         body: JSON.stringify({
           ...formData,
           userEmail: user?.email

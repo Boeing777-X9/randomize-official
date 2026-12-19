@@ -21,6 +21,33 @@ export default function JWTAdminDashboard() {
   const [selectedApp, setSelectedApp] = useState<any | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
 
+  const openProtectedFile = async (url: string) =>
+  {
+    try
+    {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token)
+      {
+        window.open(url, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      const res = await fetch('/api/admin/storage-url', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ url }),
+      });
+      const json = await res.json();
+      window.open(json.signedUrl || url, '_blank', 'noopener,noreferrer');
+    }
+    catch
+    {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  };
+
   const fetchApplications = async () => {
     try {
       // Fetch all JWT applications
@@ -326,9 +353,13 @@ export default function JWTAdminDashboard() {
                   <div className="p-5 rounded-xl border border-blue-500/20 bg-blue-500/5 space-y-4">
                     <h3 className="text-xs font-black uppercase tracking-widest text-blue-400 mb-2">Tech Portfolio</h3>
                     {selectedApp.resume_s3_url ? (
-                      <a href={selectedApp.resume_s3_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm text-blue-300 hover:text-blue-100 bg-blue-500/20 px-4 py-2 rounded-lg transition-colors">
+                      <button
+                        type="button"
+                        onClick={() => openProtectedFile(selectedApp.resume_s3_url)}
+                        className="inline-flex items-center gap-2 text-sm text-blue-300 hover:text-blue-100 bg-blue-500/20 px-4 py-2 rounded-lg transition-colors"
+                      >
                         <ExternalLink className="w-4 h-4" /> View Resume PDF
-                      </a>
+                      </button>
                     ) : (
                       <div className="inline-flex items-center gap-2 text-sm text-gray-400 bg-black/40 px-4 py-2 rounded-lg">
                         No Resume Submitted
